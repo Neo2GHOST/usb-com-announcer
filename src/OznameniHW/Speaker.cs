@@ -1,0 +1,110 @@
+using System.Collections.Concurrent;
+using System.Media;
+using Windows.Media.SpeechSynthesis;
+
+namespace OznameniHW;
+
+public sealed record VoiceConfig(string VoiceId, double Rate, int Volume);
+
+/// <summary>Speaks queued texts one after another on a background thread (Windows OneCore voices).</summary>
+public sealed class Speaker : IDisposable
+{
+    readonly BlockingCollection<(string Text, VoiceConfig? Config)> queue = new();
+    readonly Thread worker;
+    volatile VoiceConfig config;
+    SpeechSynthesizer? synth;
+    string lastText = "";
+    DateTime lastTime;
+
+    public Speaker(VoiceConfig config)
+    {
+        this.config = config;
+        worker = new Thread(Run) { IsBackground = true, Name = "Speaker" };
+        worker.Start();
+    }
+
+    public void Configure(VoiceConfig cfg) => config = cfg;
+
+    public void Enqueue(string text, VoiceConfig? overrideConfig = null)
+    {
+        if (!string.IsNullOrWhiteSpace(text) && !queue.IsAddingCompleted)
+            queue.Add((text, overrideConfig));
+    }
+
+    public static IReadOnlyList<VoiceInformation> Voices()
+    {
+        try { return SpeechSynthesizer.AllVoices.ToList(); }
+        catch (Exception ex) { ErrorLog.Write("Seznam hlasů", ex); return Array.Empty<VoiceInformation>(); }
+    }
+
+    /// <summary>The configured voice, otherwise the first Czech voice, otherwise the system default.</summary>
+    public static VoiceInformation? ResolveVoice(string voiceId)
+    {
+        var all = Voices();
+        return all.FirstOrDefault(v => v.Id == voiceId)
+            ?? all.FirstOrDefault(v => v.Language.StartsWith("cs", StringComparison.OrdinalIgnoreCase))
+            ?? SafeDefault();
+    }
+
+    static VoiceInformation? SafeDefault()
+    {
+        try { return SpeechSynthesizer.DefaultVoice; } catch { return null; }
+    }
+
+    void Run()
+    {
+        foreach (var (text, cfg) in queue.GetConsumingEnumerable())
+        {
+            try
+            {
+                // Skip an identical message repeated within two seconds (e.g. flapping device).
+                if (text == lastText && DateTime.UtcNow - lastTime < TimeSpan.FromSeconds(2))
+                    continue;
+                lastText = text;
+                lastTime = DateTime.UtcNow;
+
+                using var wav = Synthesize(text, cfg ?? config);
+                using var player = new SoundPlayer(wav);
+                player.PlaySync();
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("Řeč", ex);
+                synth?.Dispose();
+                synth = null;
+            }
+        }
+    }
+
+    MemoryStream Synthesize(string text, VoiceConfig cfg)
+    {
+        synth ??= new SpeechSynthesizer();
+        var voice = ResolveVoice(cfg.VoiceId);
+        if (voice != null && synth.Voice?.Id != voice.Id)
+            synth.Voice = voice;
+        synth.Options.SpeakingRate = Math.Clamp(cfg.Rate, 0.5, 3.0);
+        synth.Options.AudioVolume = Math.Clamp(cfg.Volume, 0, 100) / 100.0;
+
+        using var stream = synth.SynthesizeTextToStreamAsync(text).AsTask().GetAwaiter().GetResult();
+        var ms = new MemoryStream();
+        using (var input = stream.AsStreamForRead())
+            input.CopyTo(ms);
+        ms.Position = 0;
+        return ms;
+    }
+
+    /// <summary>For tests: writes the synthesized WAV into a file.</summary>
+    public static void SaveWav(string text, VoiceConfig cfg, string path)
+    {
+        using var s = new Speaker(cfg);
+        using var wav = s.Synthesize(text, cfg);
+        File.WriteAllBytes(path, wav.ToArray());
+        s.synth?.Dispose();
+    }
+
+    public void Dispose()
+    {
+        queue.CompleteAdding();
+        worker.Join(TimeSpan.FromSeconds(1));
+    }
+}
