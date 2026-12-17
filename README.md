@@ -1,8 +1,19 @@
-# Oznámení HW-USB-COM
+# USB-COM Announcer (Oznámení HW-USB-COM)
+
+**English:** a Windows 10/11 tray application that announces by voice when a device is
+connected or disconnected, including the COM port number for USB-serial adapters and
+Bluetooth serial links ("Connected USB-SERIAL CH340, COM 15"). User interface and
+announcements in Czech, English, German and Chinese; voices are taken from Windows.
+Per-user installation without administrator rights. Download the zip from
+[Releases](../../releases) and see the **[user guide](docs/GUIDE.md)**.
+
+---
 
 Aplikace pro Windows 10/11, která běží v oznamovací oblasti (system tray) a hlasem krátce
 oznamuje připojení a odpojení zařízení. U zařízení s portem COM (USB-sériové převodníky,
 CDC zařízení, Bluetooth SPP) řekne i číslo portu, např. *„Připojeno USB-SERIAL CH340, kom 15“*.
+Rozhraní i hlášení jsou česky, anglicky, německy a čínsky. Hlas se vybírá podle jazyka
+z hlasů nainstalovaných ve Windows; když chybí, aplikace nabídne jeho doinstalování.
 
 ## Proč ne služba
 

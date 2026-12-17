@@ -22,6 +22,7 @@ dotnet publish $proj -c Release -r win-x64 --self-contained true `
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 Copy-Item (Join-Path $root 'docs\NAVOD.md') (Join-Path $out 'NAVOD.txt')
+Copy-Item (Join-Path $root 'docs\GUIDE.md') (Join-Path $out 'GUIDE.txt')
 Set-Content -Path (Join-Path $out 'Instalovat.cmd') -Encoding ascii -Value @'
 @echo off
 rem Installs Oznameni HW-USB-COM for the current user (no administrator rights needed).

@@ -12,9 +12,12 @@ Nemusíte tedy hledat ve Správci zařízení, na kterém portu zařízení je.
 ## Požadavky
 
 - Windows 10 (verze 1809 nebo novější) nebo Windows 11, 64bitové.
-- Hlas pro češtinu. Ve Windows bývá nainstalován hlas **Microsoft Jakub**. Pokud chybí,
-  přidejte ho v *Nastavení → Čas a jazyk → Řeč → Přidat hlasy → Čeština*.
-  Bez českého hlasu program mluví hlasem, který je ve Windows nastaven jako výchozí.
+- Hlas pro zvolený jazyk. Program umí **češtinu, angličtinu, němčinu a čínštinu**
+  a hlas vybírá podle hlasů nainstalovaných ve Windows (pro češtinu bývá k dispozici
+  **Microsoft Jakub**). Když hlas pro zvolený jazyk chybí, program na to upozorní
+  a nabídne otevření nastavení řeči Windows, kde ho doinstalujete
+  (*Nastavení → Čas a jazyk → Řeč → Přidat hlasy*). Do té doby mluví anglickým hlasem.
+  Hlasy jsou součástí Windows, proto je program nemůže obsahovat sám.
 - Práva správce **nejsou** potřeba. .NET ani nic dalšího instalovat nemusíte.
 
 ## Instalace
@@ -22,6 +25,7 @@ Nemusíte tedy hledat ve Správci zařízení, na kterém portu zařízení je.
 1. Rozbalte stažený soubor `OznameniHW-…-win-x64.zip` do libovolné složky.
 2. Spusťte **`Instalovat.cmd`**. Případně spusťte přímo `OznameniHW.exe` a na otázku
    „Nainstalovat aplikaci do počítače?“ odpovězte **Ano**.
+   Na začátku instalace vyberte **jazyk** (čeština, English, Deutsch, 中文).
 3. Pokud se objeví modré okno *Systém Windows ochránil váš počítač*, klikněte na
    *Další informace → Přesto spustit*. Program není digitálně podepsaný.
 4. Po instalaci se zobrazí potvrzení a program se spustí. U hodin se objeví ikona
@@ -67,6 +71,9 @@ Když na ikonu najedete myší, zobrazí se seznam aktuálních portů COM.
 Nastavení otevřete dvojklikem na ikonu. Změny se projeví po stisknutí **OK** nebo **Použít**.
 
 ### Obecné
+- **Jazyk**: jazyk oken i hlášení. Po změně se texty hlášení a hlas přepnou na nový
+  jazyk (vlastní upravené texty zůstanou). Když pro jazyk chybí hlas, program nabídne
+  jeho doinstalování.
 - **Hlasová hlášení zapnuta**: hlavní vypínač mluvení.
 - **Spouštět automaticky po přihlášení do Windows**: po instalaci je zapnuto.
 - **Po spuštění oznámit připojené porty COM**: hned po startu přečte seznam portů.
@@ -82,7 +89,9 @@ Nastavení otevřete dvojklikem na ikonu. Změny se projeví po stisknutí **OK*
   připojení dokovací stanice), řekne jen prvních několik a pak „a další 4 zařízení“.
 
 ### Hlas
-- **Hlas, Rychlost**: výběr hlasu a rychlosti řeči.
+- **Hlas, Rychlost**: výběr hlasu a rychlosti řeči. Volba *automaticky podle jazyka*
+  vybere první hlas zvoleného jazyka. Tlačítko *Nastavení řeči Windows…* otevře
+  stránku, kde se dají přidat další hlasy.
 - **Hlasitost**: 0–200 %. Nad 100 % program zvuk sám zesiluje, aby bylo hlášení slyšet
   i v hlučném prostředí. Při nejvyšších hodnotách může být zvuk mírně zkreslený.
 - **Výslovnost portu**: jak se má port vyslovit, `{n}` je číslo portu. Výchozí je
@@ -117,7 +126,7 @@ Program se ukončí a odstraní. Nakonec se zeptá, jestli má smazat i nastaven
 |---|---|
 | Ikona není vidět | klikněte na šipku **^** u hodin |
 | Program nemluví | zkontrolujte, že ikona není šedá (ztlumeno), hlasitost Windows a v *Nastavení → Hlas* zkuste *Přehrát* |
-| Mluví anglicky / divně | v *Nastavení → Hlas* vyberte český hlas (Microsoft Jakub), případně ho doinstalujte |
+| Mluví jiným jazykem / divně | pro zvolený jazyk není nainstalován hlas: *Nastavení → Hlas → Nastavení řeči Windows…* → Přidat hlasy, pak se odhlaste a přihlaste |
 | Hlásí zařízení, které nechci | přidejte část jeho názvu do *Filtry a názvy → Ignorovaná zařízení* |
 | Zařízení se hlásí nesrozumitelným názvem | nastavte mu *vlastní název* |
 | „Aplikace už běží“ | program už je spuštěný, ikona je u hodin |
