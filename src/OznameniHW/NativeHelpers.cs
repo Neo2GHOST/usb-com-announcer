@@ -30,7 +30,7 @@ internal sealed class DeviceChangeWindow : NativeWindow, IDisposable
 
     IntPtr notification;
 
-    public event Action? DeviceChanged;
+    public event Action<int>? DeviceChanged;
 
     public DeviceChangeWindow()
     {
@@ -42,12 +42,16 @@ internal sealed class DeviceChangeWindow : NativeWindow, IDisposable
         };
         notification = RegisterDeviceNotificationW(Handle, ref filter,
             DEVICE_NOTIFY_WINDOW_HANDLE | DEVICE_NOTIFY_ALL_INTERFACE_CLASSES);
+        TraceLog.Write($"Okno 0x{Handle:X}, RegisterDeviceNotification {(notification == IntPtr.Zero ? "SELHALO " + Marshal.GetLastWin32Error() : "OK")}");
     }
 
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == WM_DEVICECHANGE)
-            DeviceChanged?.Invoke();
+        {
+            try { DeviceChanged?.Invoke((int)m.WParam); }
+            catch (Exception ex) { ErrorLog.Write("WM_DEVICECHANGE", ex); }
+        }
         base.WndProc(ref m);
     }
 

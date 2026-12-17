@@ -63,9 +63,11 @@ public sealed class Speaker : IDisposable
                 lastText = text;
                 lastTime = DateTime.UtcNow;
 
+                TraceLog.Write($"Řeč: \"{text}\"");
                 using var wav = Synthesize(text, cfg ?? config);
                 using var player = new SoundPlayer(wav);
                 player.PlaySync();
+                TraceLog.Write($"Řeč dokončena ({wav.Length} B)");
             }
             catch (Exception ex)
             {
@@ -100,6 +102,13 @@ public sealed class Speaker : IDisposable
         using var wav = s.Synthesize(text, cfg);
         File.WriteAllBytes(path, wav.ToArray());
         s.synth?.Dispose();
+    }
+
+    /// <summary>For tests: waits until the queue is empty and the last text has been played.</summary>
+    public void WaitIdle(TimeSpan timeout)
+    {
+        queue.CompleteAdding();
+        worker.Join(timeout);
     }
 
     public void Dispose()

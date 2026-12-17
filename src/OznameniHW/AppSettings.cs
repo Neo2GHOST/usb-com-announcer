@@ -87,12 +87,37 @@ public sealed class AppSettings
         JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
 }
 
+/// <summary>Short diagnostic trace in %APPDATA%\OznameniHW\trace.log (rotated at 512 kB).</summary>
+internal static class TraceLog
+{
+    static readonly object Gate = new();
+
+    public static void Write(string text)
+    {
+        try
+        {
+            lock (Gate)
+            {
+                Directory.CreateDirectory(AppSettings.Folder);
+                var path = Path.Combine(AppSettings.Folder, "trace.log");
+                if (File.Exists(path) && new FileInfo(path).Length > 512 * 1024)
+                    File.Move(path, path + ".old", overwrite: true);
+                File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{Environment.CurrentManagedThreadId}] {text}\r\n");
+            }
+        }
+        catch
+        {
+        }
+    }
+}
+
 internal static class ErrorLog
 {
     static readonly object Gate = new();
 
     public static void Write(string context, Exception ex)
     {
+        TraceLog.Write($"CHYBA [{context}] {ex.GetType().Name}: {ex.Message}");
         try
         {
             lock (Gate)

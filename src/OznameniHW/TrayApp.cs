@@ -60,7 +60,12 @@ internal sealed class TrayApp : ApplicationContext
         tray.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowSettings(); };
 
         deviceWindow = new DeviceChangeWindow();
-        deviceWindow.DeviceChanged += () => { debounceTimer!.Stop(); debounceTimer.Start(); };
+        deviceWindow.DeviceChanged += msg =>
+        {
+            TraceLog.Write($"WM_DEVICECHANGE 0x{msg:X4}");
+            debounceTimer!.Stop();
+            debounceTimer.Start();
+        };
 
         debounceTimer = new System.Windows.Forms.Timer { Interval = DebounceMs };
         debounceTimer.Tick += (_, _) => { debounceTimer.Stop(); RequestRescan(); };
@@ -73,6 +78,9 @@ internal sealed class TrayApp : ApplicationContext
 
         ApplySettings(settings, save: false);
         AddHistory($"Spuštěno, nalezeno {monitor.Current.Count} zařízení, porty: {PortsSummary()}");
+        TraceLog.Write($"Připraveno: {monitor.Current.Count} zařízení, porty {PortsSummary()}");
+        tray.ShowBalloonTip(3000, AppTitle,
+            $"Aplikace běží. Porty COM: {PortsSummary()}. Nastavení: pravé tlačítko na ikoně.", ToolTipIcon.Info);
         if (settings.AnnounceComPortsOnStart)
             AnnounceComList();
     }
@@ -165,6 +173,8 @@ internal sealed class TrayApp : ApplicationContext
                 Interlocked.Exchange(ref scanning, 0);
                 if (changes is { IsEmpty: false })
                 {
+                    TraceLog.Write($"Změna: přidáno {changes.Added.Count} skupin ({string.Join("; ", changes.Added.Select(g => g.Root.InstanceId))}), "
+                                 + $"odebráno {changes.Removed.Count} ({string.Join("; ", changes.Removed.Select(g => g.Root.InstanceId))})");
                     foreach (var a in announcer.BuildPnp(changes))
                         Announce(a);
                     UpdateTooltip();
@@ -199,6 +209,7 @@ internal sealed class TrayApp : ApplicationContext
 
     void Announce(Announcement a, bool force = false)
     {
+        TraceLog.Write($"Hlášení: {a.Display} (zapnuto={settings.Enabled})");
         AddHistory(a.Display);
         if (settings.Enabled || force)
             speaker.Enqueue(a.Spoken);
@@ -264,6 +275,7 @@ internal sealed class TrayApp : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        TraceLog.Write("Ukončení aplikace (ExitThreadCore)");
         tray.Visible = false;
         debounceTimer.Stop();
         pollTimer.Stop();

@@ -134,10 +134,19 @@ public sealed class BluetoothMonitor : IDisposable
     void OnEnumerated(DeviceWatcher sender, object args)
     {
         lock (gate)
+        {
             enumerated = true;
+            TraceLog.Write($"Bluetooth: výčet hotov, spárovaných {devices.Count}, připojených {devices.Values.Count(d => d.Connected)}");
+        }
     }
 
     void OnAdded(DeviceWatcher sender, DeviceInformation info)
+    {
+        try { AddDevice(sender, info); }
+        catch (Exception ex) { ErrorLog.Write("Bluetooth Added", ex); }
+    }
+
+    void AddDevice(DeviceWatcher sender, DeviceInformation info)
     {
         lock (gate)
         {
@@ -173,12 +182,22 @@ public sealed class BluetoothMonitor : IDisposable
 
     void OnUpdated(DeviceWatcher sender, DeviceInformationUpdate update)
     {
-        lock (gate)
+        try
         {
-            if (sender != watcher || !devices.TryGetValue(update.Id, out var state))
-                return;
-            if (update.Properties.TryGetValue(PropConnected, out var c) && c is bool connected)
-                SetConnected(update.Id, state, connected);
+            lock (gate)
+            {
+                if (sender != watcher || !devices.TryGetValue(update.Id, out var state))
+                    return;
+                if (update.Properties.TryGetValue(PropConnected, out var c) && c is bool connected)
+                {
+                    TraceLog.Write($"Bluetooth {state.Name}: IsConnected={connected}");
+                    SetConnected(update.Id, state, connected);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write("Bluetooth Updated", ex);
         }
     }
 

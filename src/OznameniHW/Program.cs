@@ -18,6 +18,8 @@ internal static class Program
             return 1;
         }
 
+        TraceLog.Write($"Start {Environment.ProcessPath}, PID {Environment.ProcessId}");
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => TraceLog.Write("ProcessExit");
         ApplicationConfiguration.Initialize();
         Application.ThreadException += (_, e) => ErrorLog.Write("UI", e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -43,6 +45,14 @@ internal static class Program
                 case "--wav" when args.Length >= 3:
                     var s = AppSettings.Load();
                     Speaker.SaveWav(string.Join(' ', args.Skip(2)), new VoiceConfig(s.VoiceId, s.Rate, s.Volume), args[1]);
+                    return 0;
+                case "--say" when args.Length >= 2:
+                    var cfg = AppSettings.Load();
+                    using (var sp = new Speaker(new VoiceConfig(cfg.VoiceId, cfg.Rate, cfg.Volume)))
+                    {
+                        sp.Enqueue(string.Join(' ', args.Skip(1)));
+                        sp.WaitIdle(TimeSpan.FromSeconds(30));
+                    }
                     return 0;
                 default:
                     return 2;
