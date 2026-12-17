@@ -72,20 +72,22 @@ internal static class Autostart
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ValueName = "OznameniHW";
 
-    static string Command => $"\"{Environment.ProcessPath}\"";
+    static string Command(string exe) => $"\"{exe}\"";
 
     public static bool IsEnabled()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);
         return key?.GetValue(ValueName) is string s
-               && s.Equals(Command, StringComparison.OrdinalIgnoreCase);
+               && s.Equals(Command(Environment.ProcessPath!), StringComparison.OrdinalIgnoreCase);
     }
 
-    public static void Set(bool enabled)
+    public static void Set(bool enabled) => Set(enabled, Environment.ProcessPath!);
+
+    public static void Set(bool enabled, string exe)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         if (enabled)
-            key.SetValue(ValueName, Command);
+            key.SetValue(ValueName, Command(exe));
         else if (key.GetValue(ValueName) != null)
             key.DeleteValue(ValueName, throwOnMissingValue: false);
     }
@@ -99,11 +101,57 @@ internal static class Icons
 
     public static Icon Create(bool active)
     {
-        using var bmp = new Bitmap(32, 32);
+        using var bmp = Draw(32, active);
+        var handle = bmp.GetHicon();
+        try
+        {
+            using var tmp = Icon.FromHandle(handle);
+            return (Icon)tmp.Clone();
+        }
+        finally
+        {
+            DestroyIcon(handle);
+        }
+    }
+
+    /// <summary>Writes a multi-size .ico (PNG frames 16–256 px) for the executable.</summary>
+    public static void SaveIco(string path)
+    {
+        int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
+        var frames = sizes.Select(s =>
+        {
+            using var bmp = Draw(s, true);
+            using var ms = new MemoryStream();
+            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+            return ms.ToArray();
+        }).ToList();
+
+        using var fs = File.Create(path);
+        using var w = new BinaryWriter(fs);
+        w.Write((short)0); w.Write((short)1); w.Write((short)sizes.Length);
+        int offset = 6 + 16 * sizes.Length;
+        for (int i = 0; i < sizes.Length; i++)
+        {
+            w.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+            w.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+            w.Write((byte)0); w.Write((byte)0);
+            w.Write((short)1); w.Write((short)32);
+            w.Write(frames[i].Length);
+            w.Write(offset);
+            offset += frames[i].Length;
+        }
+        foreach (var f in frames)
+            w.Write(f);
+    }
+
+    static Bitmap Draw(int size, bool active)
+    {
+        var bmp = new Bitmap(size, size);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
+            g.ScaleTransform(size / 32f, size / 32f);
             var color = active ? Color.FromArgb(0, 120, 212) : Color.FromArgb(128, 128, 128);
             using var brush = new SolidBrush(color);
             using var pen = new Pen(color, 3f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
@@ -124,15 +172,6 @@ internal static class Icons
                 g.DrawLine(red, 30, 10, 20, 22);
             }
         }
-        var handle = bmp.GetHicon();
-        try
-        {
-            using var tmp = Icon.FromHandle(handle);
-            return (Icon)tmp.Clone();
-        }
-        finally
-        {
-            DestroyIcon(handle);
-        }
+        return bmp;
     }
 }

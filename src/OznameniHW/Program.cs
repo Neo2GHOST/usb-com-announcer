@@ -7,10 +7,16 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length > 0)
+        // --run: start the tray application directly, without the installation offer.
+        bool forceRun = args.Length > 0 && args[0].Equals("--run", StringComparison.OrdinalIgnoreCase);
+        if (args.Length > 0 && !forceRun)
             return RunCommand(args);
 
-        using var mutex = new Mutex(true, @"Local\OznameniHW-USB-COM", out bool first);
+        ApplicationConfiguration.Initialize();
+        if (!forceRun && Installer.OfferInstall())
+            return 0;
+
+        using var mutex = new Mutex(true, Installer.MutexName, out bool first);
         if (!first)
         {
             MessageBox.Show("Aplikace Oznámení HW-USB-COM už běží (ikona v oznamovací oblasti).",
@@ -20,7 +26,6 @@ internal static class Program
 
         TraceLog.Write($"Start {Environment.ProcessPath}, PID {Environment.ProcessId}");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => TraceLog.Write("ProcessExit");
-        ApplicationConfiguration.Initialize();
         Application.ThreadException += (_, e) => ErrorLog.Write("UI", e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             ErrorLog.Write("Neošetřená výjimka", e.ExceptionObject as Exception ?? new Exception("?"));
@@ -37,14 +42,32 @@ internal static class Program
     {
         try
         {
+            bool silent = args.Any(a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase));
             switch (args[0].ToLowerInvariant())
             {
+                case "--install":
+                    ApplicationConfiguration.Initialize();
+                    return Installer.Install(silent) ? 0 : 1;
+                case "--uninstall":
+                    ApplicationConfiguration.Initialize();
+                    return Installer.Uninstall(silent) ? 0 : 1;
+                case "--make-icon" when args.Length >= 2:
+                    Icons.SaveIco(args[1]);
+                    return 0;
                 case "--dump" when args.Length >= 2:
                     File.WriteAllText(args[1], Dump(), new UTF8Encoding(true));
                     return 0;
                 case "--wav" when args.Length >= 3:
+                    // --wav file [--vol=N] text
                     var s = AppSettings.Load();
-                    Speaker.SaveWav(string.Join(' ', args.Skip(2)), new VoiceConfig(s.VoiceId, s.Rate, s.Volume), args[1]);
+                    var vol = s.Volume;
+                    var words = args.Skip(2).ToList();
+                    if (words[0].StartsWith("--vol=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        vol = int.Parse(words[0][6..]);
+                        words.RemoveAt(0);
+                    }
+                    Speaker.SaveWav(string.Join(' ', words), new VoiceConfig(s.VoiceId, s.Rate, vol), args[1]);
                     return 0;
                 case "--say" when args.Length >= 2:
                     var cfg = AppSettings.Load();

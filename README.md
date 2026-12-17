@@ -36,19 +36,40 @@ ignorovaná zařízení a vlastní názvy (např. `VID_1A86&PID_7523 = programá
 
 Nastavení: `%APPDATA%\OznameniHW\settings.json`, chyby: `%APPDATA%\OznameniHW\error.log`.
 
+Hlasitost jde nastavit až na 200 %. Nad 100 % se vzorky řeči zesilují programově
+s ořezáním na plný rozsah.
+
+**Návod pro uživatele: [docs/NAVOD.md](docs/NAVOD.md)** (instalace, ovládání, nastavení, řešení problémů).
+
+## Instalace
+
+Instalátor je přímo v programu, nainstaluje se jen pro aktuálního uživatele a bez práv správce:
+`OznameniHW.exe --install` (nebo `Instalovat.cmd` z balíčku, případně stačí spustit exe
+a potvrdit dotaz). Program se zkopíruje do `%LOCALAPPDATA%\Programs\OznameniHW`, vytvoří
+zástupce v nabídce Start, nastaví spouštění po přihlášení a přidá položku do
+*Nastavení → Aplikace* (odinstalace přes `--uninstall`). Běžící instance se před
+aktualizací sama ukončí (pojmenovaná událost `Local\OznameniHW-USB-COM-Exit`).
+
 ## Sestavení
 
-Vyžaduje .NET SDK 8+ (runtime *Windows Desktop 8* na cílovém počítači).
+Vyžaduje .NET SDK 8+.
 
 ```
-dotnet publish src\OznameniHW\OznameniHW.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1
 ```
 
-Výsledek: `publish\OznameniHW.exe`.
+Výsledek: `dist\OznameniHW-<verze>-win-x64.zip` (samostatný exe, na cílovém počítači
+není potřeba .NET, + `Instalovat.cmd` + `NAVOD.txt`).
 
-## Diagnostika
+## Parametry příkazové řádky
 
 ```
-OznameniHW.exe --dump vystup.txt          seznam portů COM, hlasů a simulace hlášení
-OznameniHW.exe --wav test.wav Dobrý den    uloží syntetizovanou řeč do souboru
+OznameniHW.exe                          spustí aplikaci (mimo instalační složku nabídne instalaci)
+OznameniHW.exe --run                    spustí aplikaci bez nabídky instalace
+OznameniHW.exe --install [--silent]     nainstaluje / aktualizuje a spustí
+OznameniHW.exe --uninstall [--silent]   odinstaluje
+OznameniHW.exe --dump vystup.txt        seznam portů COM, hlasů a simulace hlášení
+OznameniHW.exe --say text               vysloví text
+OznameniHW.exe --wav f.wav [--vol=N] text   uloží syntetizovanou řeč do souboru
+OznameniHW.exe --make-icon app.ico      vygeneruje ikonu aplikace
 ```

@@ -22,8 +22,10 @@ internal sealed class TrayApp : ApplicationContext
     readonly Announcer announcer;
     readonly List<string> history = new();
 
+    readonly EventWaitHandle exitEvent;
+    readonly RegisteredWaitHandle exitWait;
     AppSettings settings;
-    int scanning;          // 1 while a rescan runs
+    int scanning;         // 1 while a rescan runs
     bool rescanPending;    // another change arrived during a rescan
     SettingsForm? settingsForm;
     HistoryForm? historyForm;
@@ -75,6 +77,14 @@ internal sealed class TrayApp : ApplicationContext
         pollTimer.Tick += (_, _) => RequestRescan();
 
         bluetooth.Changed += OnBluetoothChanged;
+
+        // The installer / uninstaller asks a running instance to exit through this event.
+        exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Installer.ExitEventName);
+        exitWait = ThreadPool.RegisterWaitForSingleObject(exitEvent, (_, _) =>
+        {
+            TraceLog.Write("Požadavek na ukončení (instalace)");
+            ui.Post(_ => ExitThread(), null);
+        }, null, Timeout.Infinite, executeOnlyOnce: true);
 
         ApplySettings(settings, save: false);
         AddHistory($"Spuštěno, nalezeno {monitor.Current.Count} zařízení, porty: {PortsSummary()}");
@@ -276,6 +286,8 @@ internal sealed class TrayApp : ApplicationContext
     protected override void ExitThreadCore()
     {
         TraceLog.Write("Ukončení aplikace (ExitThreadCore)");
+        exitWait.Unregister(null);
+        exitEvent.Dispose();
         tray.Visible = false;
         debounceTimer.Stop();
         pollTimer.Stop();

@@ -21,7 +21,7 @@ internal sealed class SettingsForm : Form
 
     readonly ComboBox cmbVoice = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
     readonly TrackBar trkRate = new() { Minimum = 5, Maximum = 30, TickFrequency = 5, Width = 300 };
-    readonly TrackBar trkVolume = new() { Minimum = 0, Maximum = 100, TickFrequency = 10, Width = 300 };
+    readonly TrackBar trkVolume = new() { Minimum = 0, Maximum = AppSettings.MaxVolume, TickFrequency = 10, Width = 300 };
     readonly Label lblRate = new() { AutoSize = true };
     readonly Label lblVolume = new() { AutoSize = true };
     readonly TextBox txtComFormat = new() { Width = 150 };
@@ -116,7 +116,7 @@ internal sealed class SettingsForm : Form
             cmbVoice.Items.Add("(žádný hlas není k dispozici)");
 
         trkRate.ValueChanged += (_, _) => lblRate.Text = $"{trkRate.Value / 10.0:0.0}×";
-        trkVolume.ValueChanged += (_, _) => lblVolume.Text = $"{trkVolume.Value} %";
+        trkVolume.ValueChanged += (_, _) => lblVolume.Text = VolumeText(trkVolume.Value);
 
         var test = new Button { Text = "Přehrát", AutoSize = true };
         test.Click += (_, _) => speaker.Enqueue(txtTest.Text, CurrentVoice());
@@ -124,6 +124,7 @@ internal sealed class SettingsForm : Form
         grid.Controls.Add(Row("Hlas:", cmbVoice));
         grid.Controls.Add(Row("Rychlost:", trkRate, lblRate));
         grid.Controls.Add(Row("Hlasitost:", trkVolume, lblVolume));
+        grid.Controls.Add(Hint("Nad 100 % se zvuk zesiluje programově; při vysokých hodnotách může být zkreslený."));
         grid.Controls.Add(Row("Výslovnost portu ({n} = číslo):", txtComFormat));
         grid.Controls.Add(Hint("Např. „kom {n}“ nebo „port {n}“. Na obrazovce se port vždy zobrazí jako COM15."));
         grid.Controls.Add(Heading("Zkouška hlasu"));
@@ -195,12 +196,14 @@ internal sealed class SettingsForm : Form
         var idx = voice == null ? -1 : voices.FindIndex(v => v.Id == voice.Id);
         cmbVoice.SelectedIndex = idx >= 0 ? idx : (cmbVoice.Items.Count > 0 ? 0 : -1);
         trkRate.Value = Math.Clamp((int)Math.Round(s.Rate * 10), trkRate.Minimum, trkRate.Maximum);
-        trkVolume.Value = Math.Clamp(s.Volume, 0, 100);
+        trkVolume.Value = Math.Clamp(s.Volume, 0, AppSettings.MaxVolume);
         lblRate.Text = $"{trkRate.Value / 10.0:0.0}×";
-        lblVolume.Text = $"{trkVolume.Value} %";
+        lblVolume.Text = VolumeText(trkVolume.Value);
 
         LoadTextsAndFilters(s);
     }
+
+    static string VolumeText(int v) => v > 100 ? $"{v} % (zesíleno)" : $"{v} %";
 
     void LoadTextsAndFilters(AppSettings s)
     {

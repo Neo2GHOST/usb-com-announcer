@@ -85,14 +85,58 @@ public sealed class Speaker : IDisposable
         if (voice != null && synth.Voice?.Id != voice.Id)
             synth.Voice = voice;
         synth.Options.SpeakingRate = Math.Clamp(cfg.Rate, 0.5, 3.0);
-        synth.Options.AudioVolume = Math.Clamp(cfg.Volume, 0, 100) / 100.0;
+        var volume = Math.Clamp(cfg.Volume, 0, AppSettings.MaxVolume);
+        synth.Options.AudioVolume = Math.Min(volume, 100) / 100.0;
 
         using var stream = synth.SynthesizeTextToStreamAsync(text).AsTask().GetAwaiter().GetResult();
         var ms = new MemoryStream();
         using (var input = stream.AsStreamForRead())
             input.CopyTo(ms);
+        if (volume > 100)
+            Amplify(ms.GetBuffer(), (int)ms.Length, volume / 100.0);
         ms.Position = 0;
         return ms;
+    }
+
+    /// <summary>
+    /// Multiplies 16-bit PCM samples of a WAV image in place by <paramref name="gain"/>,
+    /// clipping at full scale. Other formats are left unchanged.
+    /// </summary>
+    public static void Amplify(byte[] wav, int length, double gain)
+    {
+        if (length < 12 || BitConverter.ToUInt32(wav, 0) != 0x46464952 /*RIFF*/ || BitConverter.ToUInt32(wav, 8) != 0x45564157 /*WAVE*/)
+            return;
+        bool pcm16 = false;
+        int pos = 12;
+        while (pos + 8 <= length)
+        {
+            uint id = BitConverter.ToUInt32(wav, pos);
+            int size = BitConverter.ToInt32(wav, pos + 4);
+            int body = pos + 8;
+            if (size < 0)
+                return;
+            if (id == 0x20746D66 /*fmt */ && body + 16 <= length)
+            {
+                ushort format = BitConverter.ToUInt16(wav, body);
+                ushort bits = BitConverter.ToUInt16(wav, body + 14);
+                pcm16 = (format == 1 || format == 0xFFFE) && bits == 16;
+            }
+            else if (id == 0x61746164 /*data*/)
+            {
+                if (!pcm16)
+                    return;
+                int end = Math.Min(length, body + size) & ~1;
+                for (int i = body; i + 1 < end; i += 2)
+                {
+                    int v = (int)Math.Round(BitConverter.ToInt16(wav, i) * gain);
+                    short s = (short)Math.Clamp(v, short.MinValue, short.MaxValue);
+                    wav[i] = (byte)s;
+                    wav[i + 1] = (byte)(s >> 8);
+                }
+                return;
+            }
+            pos = body + size + (size & 1);
+        }
     }
 
     /// <summary>For tests: writes the synthesized WAV into a file.</summary>

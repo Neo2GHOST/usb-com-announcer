@@ -8,7 +8,8 @@ public sealed class AppSettings
 {
     // General
     public bool Enabled { get; set; } = true;
-    public bool ShowBalloon { get; set; } = false;
+    public bool ShowBalloon { get; set; } = true;
+    public bool SkipInstallPrompt { get; set; } = false;
     public bool AnnounceComPortsOnStart { get; set; } = false;
 
     // What to announce
@@ -22,8 +23,10 @@ public sealed class AppSettings
 
     // Voice
     public string VoiceId { get; set; } = "";
-    public double Rate { get; set; } = 1.1;
+    public double Rate { get; set; } = 1.2;
+    /// <summary>0–200 %. Above 100 % the samples are amplified in software (may clip).</summary>
     public int Volume { get; set; } = 100;
+    public const int MaxVolume = 200;
 
     // Texts. {name} = device name, {com} = COM port(s).
     public string SpokenComFormat { get; set; } = "kom {n}";
@@ -31,10 +34,10 @@ public sealed class AppSettings
     public string UsbConnectCom { get; set; } = "Připojeno {name}, {com}";
     public string UsbDisconnect { get; set; } = "Odpojeno {name}";
     public string UsbDisconnectCom { get; set; } = "Odpojeno {name}, {com}";
-    public string BtConnect { get; set; } = "Bluetooth připojeno {name}";
-    public string BtConnectCom { get; set; } = "Bluetooth připojeno {name}, {com}";
-    public string BtDisconnect { get; set; } = "Bluetooth odpojeno {name}";
-    public string BtDisconnectCom { get; set; } = "Bluetooth odpojeno {name}, {com}";
+    public string BtConnect { get; set; } = "Připojeno BT {name}";
+    public string BtConnectCom { get; set; } = "Připojeno BT {name}, {com}";
+    public string BtDisconnect { get; set; } = "Odpojeno BT {name}";
+    public string BtDisconnectCom { get; set; } = "Odpojeno BT {name}, {com}";
 
     /// <summary>One pattern per entry. "^TEXT" = instance ID starts with TEXT, otherwise
     /// a case-insensitive substring of the instance ID or the device name.</summary>
