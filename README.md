@@ -14,21 +14,34 @@ has just appeared or disappeared, without taking your eyes off the board you are
 
 ![Plugging an FTDI adapter in and out: "Connected COM28 FTDI"](docs/media/COM28_FTDI_connect_disconnect.gif)
 
-▶️ **Video demo:** <https://www.youtube.com/watch?v=3izqz2ZVkx0>
+▶️ **Video demo:** <https://www.youtube.com/watch?v=3izqz2ZVkx0> (Ctrl+click to open in a new tab)
 
 [![Video demo on YouTube](https://img.youtube.com/vi/3izqz2ZVkx0/hqdefault.jpg)](https://www.youtube.com/watch?v=3izqz2ZVkx0)
 
 ## Hear it
 
 What the announcement *"Connected FTDI COM31"* sounds like with standard Windows voices
-(click to play):
+(press play):
 
-| Language | Voice | Sample |
-|---|---|---|
-| English | Microsoft Zira | [connected_ftdi_com31_en_zira.mp3](docs/media/connected_ftdi_com31_en_zira.mp3) |
-| English | Microsoft David | [connected_ftdi_com31_en_david.mp3](docs/media/connected_ftdi_com31_en_david.mp3) |
-| English | Microsoft Mark | [connected_ftdi_com31_en_mark.mp3](docs/media/connected_ftdi_com31_en_mark.mp3) |
-| Czech | Microsoft Jakub | [connected_ftdi_com31_cs_jakub.mp3](docs/media/connected_ftdi_com31_cs_jakub.mp3) |
+**English – Microsoft Zira**
+
+<!-- In the GitHub editor drag docs/media/connected_ftdi_com31_en_zira.mp4 onto the empty line below -->
+
+
+**English – Microsoft David**
+
+<!-- drag docs/media/connected_ftdi_com31_en_david.mp4 below -->
+
+
+**English – Microsoft Mark**
+
+<!-- drag docs/media/connected_ftdi_com31_en_mark.mp4 below -->
+
+
+**Czech – Microsoft Jakub** (*"Připojeno FTDI, kom 31"*)
+
+<!-- drag docs/media/connected_ftdi_com31_cs_jakub.mp4 below -->
+
 
 German and Chinese use the German or Chinese voice installed in Windows in the same way.
 
