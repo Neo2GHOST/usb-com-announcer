@@ -1,3 +1,11 @@
+
+
+https://github.com/user-attachments/assets/202b99d4-e2cb-48cb-b805-61748fc1cda1
+
+
+
+https://github.com/user-attachments/assets/6ffa6f72-e470-4b2b-83d5-bda6de333bcd
+
 # USB-COM Announcer (English, Czech, German, Chinese)
 
 **Do you work with lots of Arduino, ESP32, USB-COM, FTDI, CH340, CP210x and other boards and
