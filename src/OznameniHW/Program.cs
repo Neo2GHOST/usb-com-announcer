@@ -13,14 +13,25 @@ internal static class Program
             return RunCommand(args);
 
         ApplicationConfiguration.Initialize();
-        if (!forceRun && Installer.OfferInstall())
+        var settings = AppSettings.Load();
+        L.Set(settings.Lang);
+
+        // First start (no language chosen yet): ask for the language before anything else.
+        bool languageAsked = false;
+        if (!forceRun && settings.Language.Length == 0)
+        {
+            LanguageForm.ChooseAndSave();
+            languageAsked = true;
+        }
+
+        if (!forceRun && Installer.OfferInstall(askLanguage: !languageAsked))
             return 0;
 
         using var mutex = new Mutex(true, Installer.MutexName, out bool first);
         if (!first)
         {
-            MessageBox.Show("Aplikace Oznámení HW-USB-COM už běží (ikona v oznamovací oblasti).",
-                "Oznámení HW-USB-COM", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(L.T("AlreadyRunning", L.T("AppTitle")), L.T("AppTitle"),
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 1;
         }
 
@@ -34,46 +45,54 @@ internal static class Program
     }
 
     /// <summary>
-    /// Diagnostic commands (output goes to a file, the program has no console):
-    ///   --dump file         devices, COM ports, voices and what "connect all" would announce
-    ///   --wav file text     synthesize text with the configured voice into a WAV file
+    /// Command line (diagnostic output goes to a file, the program has no console):
+    ///   --install [--silent], --uninstall [--silent], --make-icon file
+    ///   --dump file [--lang=xx]               devices, ports, voices, simulated announcements
+    ///   --wav file [--vol=N] [--lang=xx] text synthesize text into a WAV file
+    ///   --say [--lang=xx] text                speak text
     /// </summary>
     static int RunCommand(string[] args)
     {
         try
         {
             bool silent = args.Any(a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase));
+            var s = AppSettings.Load();
+            var rest = new List<string>();
+            foreach (var a in args.Skip(1))
+            {
+                if (a.StartsWith("--vol=", StringComparison.OrdinalIgnoreCase)) s.Volume = int.Parse(a[6..]);
+                else if (a.StartsWith("--lang=", StringComparison.OrdinalIgnoreCase)) { s.Language = a[7..]; s.VoiceId = ""; }
+                else if (!a.Equals("--silent", StringComparison.OrdinalIgnoreCase)) rest.Add(a);
+            }
+            L.Set(s.Lang);
+
             switch (args[0].ToLowerInvariant())
             {
                 case "--install":
                     ApplicationConfiguration.Initialize();
+                    if (!silent)
+                        LanguageForm.ChooseAndSave();
                     return Installer.Install(silent) ? 0 : 1;
                 case "--uninstall":
                     ApplicationConfiguration.Initialize();
                     return Installer.Uninstall(silent) ? 0 : 1;
-                case "--make-icon" when args.Length >= 2:
-                    Icons.SaveIco(args[1]);
+                case "--make-icon" when rest.Count >= 1:
+                    Icons.SaveIco(rest[0]);
                     return 0;
-                case "--dump" when args.Length >= 2:
-                    File.WriteAllText(args[1], Dump(), new UTF8Encoding(true));
+                case "--render" when rest.Count >= 1:
+                    ApplicationConfiguration.Initialize();
+                    RenderForms(rest[0], s);
                     return 0;
-                case "--wav" when args.Length >= 3:
-                    // --wav file [--vol=N] text
-                    var s = AppSettings.Load();
-                    var vol = s.Volume;
-                    var words = args.Skip(2).ToList();
-                    if (words[0].StartsWith("--vol=", StringComparison.OrdinalIgnoreCase))
+                case "--dump" when rest.Count >= 1:
+                    File.WriteAllText(rest[0], Dump(s), new UTF8Encoding(true));
+                    return 0;
+                case "--wav" when rest.Count >= 2:
+                    Speaker.SaveWav(string.Join(' ', rest.Skip(1)), VoiceConfig.From(s), rest[0]);
+                    return 0;
+                case "--say" when rest.Count >= 1:
+                    using (var sp = new Speaker(VoiceConfig.From(s)))
                     {
-                        vol = int.Parse(words[0][6..]);
-                        words.RemoveAt(0);
-                    }
-                    Speaker.SaveWav(string.Join(' ', words), new VoiceConfig(s.VoiceId, s.Rate, vol), args[1]);
-                    return 0;
-                case "--say" when args.Length >= 2:
-                    var cfg = AppSettings.Load();
-                    using (var sp = new Speaker(new VoiceConfig(cfg.VoiceId, cfg.Rate, cfg.Volume)))
-                    {
-                        sp.Enqueue(string.Join(' ', args.Skip(1)));
+                        sp.Enqueue(string.Join(' ', rest));
                         sp.WaitIdle(TimeSpan.FromSeconds(30));
                     }
                     return 0;
@@ -88,35 +107,62 @@ internal static class Program
         }
     }
 
-    static string Dump()
+    /// <summary>Diagnostics: renders the dialogs of the current language into PNG files.</summary>
+    static void RenderForms(string folder, AppSettings s)
+    {
+        Directory.CreateDirectory(folder);
+        void Save(Form f, string name)
+        {
+            f.StartPosition = FormStartPosition.Manual;
+            f.Location = new Point(-3000, -3000);
+            f.ShowInTaskbar = false;
+            f.Show();
+            Application.DoEvents();
+            using var bmp = new Bitmap(f.Width, f.Height);
+            f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+            bmp.Save(Path.Combine(folder, $"{name}_{s.Lang}.png"));
+        }
+
+        using var speaker = new Speaker(VoiceConfig.From(s));
+        using var form = new SettingsForm(s, speaker);
+        var tabs = form.Controls.OfType<TabControl>().First();
+        for (int i = 0; i < tabs.TabCount; i++)
+        {
+            tabs.SelectedIndex = i;
+            Save(form, $"settings{i}");
+        }
+        form.Hide();
+    }
+
+    static string Dump(AppSettings settings)
     {
         var sb = new StringBuilder();
-        var settings = new AppSettings();
         var announcer = new Announcer(settings);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var snap = DeviceEnumerator.Snapshot();
-        sb.AppendLine($"Zařízení: {snap.Count}, snímek trval {sw.ElapsedMilliseconds} ms");
+        sb.AppendLine($"Devices: {snap.Count}, snapshot {sw.ElapsedMilliseconds} ms, language {settings.Lang}");
 
-        sb.AppendLine().AppendLine("== Porty COM ==");
+        sb.AppendLine().AppendLine("== COM ports ==");
         foreach (var d in snap.Values.Where(d => d.ComPort != null).OrderBy(d => d.ComNumber))
             sb.AppendLine($"{d.ComPort,-6} {d.Name} | bus: {d.BusReportedName} | {d.InstanceId} | parent: {d.ParentId}");
 
-        sb.AppendLine().AppendLine("== Hlasy ==");
+        sb.AppendLine().AppendLine("== Voices ==");
         foreach (var v in Speaker.Voices())
             sb.AppendLine($"{v.DisplayName} | {v.Language} | {v.Id}");
-        sb.AppendLine($"Zvolený: {Speaker.ResolveVoice(settings.VoiceId)?.DisplayName}");
+        sb.AppendLine($"Voice for {settings.Lang}: {Speaker.ResolveVoice(settings.VoiceId, settings.Lang)?.DisplayName}" +
+                      $" (language voice installed: {Speaker.HasVoiceFor(settings.Lang)})");
 
-        sb.AppendLine().AppendLine("== Simulace: všechna přítomná zařízení připojena ==");
+        sb.AppendLine().AppendLine("== Simulation: all present devices connected ==");
         var empty = new Dictionary<string, DeviceInfo>(StringComparer.OrdinalIgnoreCase);
         var all = DeviceMonitor.Diff(empty, snap, announcer.IsKept);
         foreach (var g in all.Added)
         {
-            var tpl = g.ComPorts.Count > 0 ? settings.UsbConnectCom : settings.UsbConnect;
+            var tpl = settings.Text(g.ComPorts.Count > 0 ? nameof(AppSettings.UsbConnectCom) : nameof(AppSettings.UsbConnect));
             var text = tpl.Replace("{name}", announcer.GroupName(g)).Replace("{com}", string.Join(", ", g.ComPorts));
-            sb.AppendLine($"{text}    [{g.Root.InstanceId}, členů {g.Members.Count}]");
+            sb.AppendLine($"{text}    [{g.Root.InstanceId}, members {g.Members.Count}]");
         }
 
-        sb.AppendLine().AppendLine("== Simulace: odpojení každého zařízení s portem COM (texty k vyslovení) ==");
+        sb.AppendLine().AppendLine("== Simulation: each device with a COM port disconnected ==");
         foreach (var g in all.Added.Where(g => g.ComPorts.Count > 0))
         {
             var without = new Dictionary<string, DeviceInfo>(snap, StringComparer.OrdinalIgnoreCase);
@@ -124,9 +170,12 @@ internal static class Program
                 without.Remove(m.InstanceId);
             var changes = DeviceMonitor.Diff(snap, without, announcer.IsKept);
             foreach (var a in announcer.BuildPnp(changes))
-                sb.AppendLine($"mluveno: \"{a.Spoken}\"   zobrazeno: \"{a.Display}\"");
+                sb.AppendLine($"spoken: \"{a.Spoken}\"   shown: \"{a.Display}\"");
         }
 
+        sb.AppendLine().AppendLine("== Bluetooth sample ==");
+        var bt = announcer.BuildBluetooth("HC-05", true, false, new[] { "COM18" });
+        sb.AppendLine(bt?.Spoken ?? "(off)");
         sb.AppendLine().AppendLine(announcer.BuildComList(snap).Spoken);
         return sb.ToString();
     }

@@ -28,16 +28,56 @@ public sealed class AppSettings
     public int Volume { get; set; } = 100;
     public const int MaxVolume = 200;
 
-    // Texts. {name} = device name, {com} = COM port(s).
-    public string SpokenComFormat { get; set; } = "kom {n}";
-    public string UsbConnect { get; set; } = "Připojeno {name}";
-    public string UsbConnectCom { get; set; } = "Připojeno {name}, {com}";
-    public string UsbDisconnect { get; set; } = "Odpojeno {name}";
-    public string UsbDisconnectCom { get; set; } = "Odpojeno {name}, {com}";
-    public string BtConnect { get; set; } = "Připojeno BT {name}";
-    public string BtConnectCom { get; set; } = "Připojeno BT {name}, {com}";
-    public string BtDisconnect { get; set; } = "Odpojeno BT {name}";
-    public string BtDisconnectCom { get; set; } = "Odpojeno BT {name}, {com}";
+    /// <summary>"cs", "en", "de", "zh"; empty = not chosen yet (the Windows language is used).</summary>
+    public string Language { get; set; } = "";
+    /// <summary>Language for which the "voice missing" question was already asked at startup.</summary>
+    public string VoicePromptedFor { get; set; } = "";
+
+    // Texts. {name} = device name, {com} = COM port(s), {n} = port number.
+    // null = default text of the selected language (see L.Default).
+    public string? SpokenComFormat { get; set; }
+    public string? UsbConnect { get; set; }
+    public string? UsbConnectCom { get; set; }
+    public string? UsbDisconnect { get; set; }
+    public string? UsbDisconnectCom { get; set; }
+    public string? BtConnect { get; set; }
+    public string? BtConnectCom { get; set; }
+    public string? BtDisconnect { get; set; }
+    public string? BtDisconnectCom { get; set; }
+
+    public static readonly string[] TemplateKeys =
+    {
+        nameof(UsbConnect), nameof(UsbConnectCom), nameof(UsbDisconnect), nameof(UsbDisconnectCom),
+        nameof(BtConnect), nameof(BtConnectCom), nameof(BtDisconnect), nameof(BtDisconnectCom),
+    };
+
+    /// <summary>The language in effect.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Lang => L.IsValid(Language) ? Language : L.Detect();
+
+    /// <summary>The user's text for a template key, or the default of the current language.</summary>
+    public string Text(string key) =>
+        GetRaw(key) is { Length: > 0 } v ? v : L.Default(key, Lang);
+
+    public string? GetRaw(string key) => (string?)typeof(AppSettings).GetProperty(key)!.GetValue(this);
+
+    /// <summary>Stores a template; a language default is stored as null so it follows language changes.</summary>
+    public void SetText(string key, string? value)
+    {
+        value = value?.Trim();
+        if (string.IsNullOrEmpty(value) || L.IsAnyDefault(key, value))
+            value = null;
+        typeof(AppSettings).GetProperty(key)!.SetValue(this, value);
+    }
+
+    /// <summary>Turns stored texts equal to some language default into null (older settings files).</summary>
+    public void Normalize()
+    {
+        foreach (var key in TemplateKeys.Append(nameof(SpokenComFormat)))
+            SetText(key, GetRaw(key));
+        if (!L.IsValid(Language))
+            Language = "";
+    }
 
     /// <summary>One pattern per entry. "^TEXT" = instance ID starts with TEXT, otherwise
     /// a case-insensitive substring of the instance ID or the device name.</summary>
@@ -69,7 +109,11 @@ public sealed class AppSettings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions) ?? new();
+            {
+                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions) ?? new();
+                s.Normalize();
+                return s;
+            }
         }
         catch (Exception ex)
         {

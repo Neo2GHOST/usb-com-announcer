@@ -58,7 +58,7 @@ public sealed class Announcer
             name = root.Name;
 
         if (name.Length == 0)
-            name = g.Members.Select(m => m.Name).FirstOrDefault(n => n.Length > 0) ?? "neznámé zařízení";
+            name = g.Members.Select(m => m.Name).FirstOrDefault(n => n.Length > 0) ?? L.T("UnknownDevice");
         return DeviceEnumerator.StripComSuffix(name);
     }
 
@@ -101,15 +101,15 @@ public sealed class Announcer
         var items = new List<Announcement>();
         if (s.AnnounceDisconnect)
             items.AddRange(Filter(changes.Removed).Select(g =>
-                Make(g.ComPorts.Count > 0 ? s.UsbDisconnectCom : s.UsbDisconnect, GroupName(g), g.ComPorts)));
+                Make(g.ComPorts.Count > 0 ? s.Text(nameof(AppSettings.UsbDisconnectCom)) : s.Text(nameof(AppSettings.UsbDisconnect)), GroupName(g), g.ComPorts)));
         items.AddRange(Filter(changes.Added).Select(g =>
-            Make(g.ComPorts.Count > 0 ? s.UsbConnectCom : s.UsbConnect, GroupName(g), g.ComPorts)));
+            Make(g.ComPorts.Count > 0 ? s.Text(nameof(AppSettings.UsbConnectCom)) : s.Text(nameof(AppSettings.UsbConnect)), GroupName(g), g.ComPorts)));
 
         var max = Math.Max(1, s.MaxAnnouncementsPerEvent);
         result.AddRange(items.Take(max));
         if (items.Count > max)
         {
-            var rest = $"a další {items.Count - max} zařízení";
+            var rest = L.T("AndMore", items.Count - max);
             result.Add(new Announcement(rest, rest));
         }
         return result;
@@ -121,8 +121,8 @@ public sealed class Announcer
         if (!s.AnnounceBluetooth || (isLe && !s.AnnounceBluetoothLe) || (!connected && !s.AnnounceDisconnect))
             return null;
         string template = connected
-            ? (comPorts.Count > 0 ? s.BtConnectCom : s.BtConnect)
-            : (comPorts.Count > 0 ? s.BtDisconnectCom : s.BtDisconnect);
+            ? (comPorts.Count > 0 ? s.Text(nameof(AppSettings.BtConnectCom)) : s.Text(nameof(AppSettings.BtConnect)))
+            : (comPorts.Count > 0 ? s.Text(nameof(AppSettings.BtDisconnectCom)) : s.Text(nameof(AppSettings.BtDisconnect)));
         return Make(template, name, comPorts);
     }
 
@@ -131,10 +131,10 @@ public sealed class Announcer
         var ports = snapshot.Values.Where(d => d.ComPort != null)
             .OrderBy(d => d.ComNumber).ToList();
         if (ports.Count == 0)
-            return new Announcement("Žádný port kom není připojen", "Žádný port COM není připojen");
-        var spoken = "Porty: " + JoinCz(ports.Select(p => SpokenCom(p.ComPort!)));
-        var display = "Porty COM: " + string.Join(", ",
-            ports.Select(p => $"{p.ComPort} ({DeviceEnumerator.StripComSuffix(p.Name)})"));
+            return new Announcement(L.T("NoComSpoken"), L.T("NoComShown"));
+        var spoken = L.T("PortsSpoken", JoinCz(ports.Select(p => SpokenCom(p.ComPort!))));
+        var display = L.T("PortsShown", string.Join(", ",
+            ports.Select(p => $"{p.ComPort} ({DeviceEnumerator.StripComSuffix(p.Name)})")));
         return new Announcement(spoken, display);
     }
 
@@ -155,7 +155,7 @@ public sealed class Announcer
     public string SpokenCom(string port)
     {
         var number = port.Length > 3 ? port[3..] : port;
-        var fmt = string.IsNullOrWhiteSpace(settings.SpokenComFormat) ? "kom {n}" : settings.SpokenComFormat;
+        var fmt = settings.Text(nameof(AppSettings.SpokenComFormat));
         return fmt.Replace("{n}", number, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -166,7 +166,7 @@ public sealed class Announcer
         {
             0 => "",
             1 => list[0],
-            _ => string.Join(", ", list.Take(list.Count - 1)) + " a " + list[^1],
+            _ => string.Join(", ", list.Take(list.Count - 1)) + L.T("And") + list[^1],
         };
     }
 }

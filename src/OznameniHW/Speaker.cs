@@ -4,7 +4,10 @@ using Windows.Media.SpeechSynthesis;
 
 namespace OznameniHW;
 
-public sealed record VoiceConfig(string VoiceId, double Rate, int Volume);
+public sealed record VoiceConfig(string VoiceId, double Rate, int Volume, string Language)
+{
+    public static VoiceConfig From(AppSettings s) => new(s.VoiceId, s.Rate, s.Volume, s.Lang);
+}
 
 /// <summary>Speaks queued texts one after another on a background thread (Windows OneCore voices).</summary>
 public sealed class Speaker : IDisposable
@@ -37,14 +40,24 @@ public sealed class Speaker : IDisposable
         catch (Exception ex) { ErrorLog.Write("Seznam hlasů", ex); return Array.Empty<VoiceInformation>(); }
     }
 
-    /// <summary>The configured voice, otherwise the first Czech voice, otherwise the system default.</summary>
-    public static VoiceInformation? ResolveVoice(string voiceId)
+    /// <summary>The configured voice, otherwise the first voice of the language, otherwise the system default.</summary>
+    public static VoiceInformation? ResolveVoice(string voiceId, string language)
     {
         var all = Voices();
         return all.FirstOrDefault(v => v.Id == voiceId)
-            ?? all.FirstOrDefault(v => v.Language.StartsWith("cs", StringComparison.OrdinalIgnoreCase))
+            ?? VoicesFor(language).FirstOrDefault()
+            ?? VoicesFor("en").FirstOrDefault() // most widely understood fallback
             ?? SafeDefault();
     }
+
+    /// <summary>Installed voices of a language ("zh": zh-CN first, then other Chinese variants).</summary>
+    public static List<VoiceInformation> VoicesFor(string language) =>
+        Voices().Where(v => v.Language.StartsWith(language, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(v => v.Language.Equals(language == "zh" ? "zh-CN" : "", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(v => v.DisplayName)
+                .ToList();
+
+    public static bool HasVoiceFor(string language) => VoicesFor(language).Count > 0;
 
     static VoiceInformation? SafeDefault()
     {
@@ -81,7 +94,7 @@ public sealed class Speaker : IDisposable
     MemoryStream Synthesize(string text, VoiceConfig cfg)
     {
         synth ??= new SpeechSynthesizer();
-        var voice = ResolveVoice(cfg.VoiceId);
+        var voice = ResolveVoice(cfg.VoiceId, cfg.Language);
         if (voice != null && synth.Voice?.Id != voice.Id)
             synth.Voice = voice;
         synth.Options.SpeakingRate = Math.Clamp(cfg.Rate, 0.5, 3.0);

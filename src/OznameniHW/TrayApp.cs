@@ -3,7 +3,7 @@ namespace OznameniHW;
 /// <summary>Application context: tray icon, device monitors and announcements.</summary>
 internal sealed class TrayApp : ApplicationContext
 {
-    const string AppTitle = "Oznámení HW-USB-COM";
+    static string AppTitle => L.T("AppTitle");
     const int DebounceMs = 700;
     const int HistoryLimit = 500;
 
@@ -11,8 +11,8 @@ internal sealed class TrayApp : ApplicationContext
     readonly NotifyIcon tray;
     readonly Icon iconActive = Icons.Create(true);
     readonly Icon iconMuted = Icons.Create(false);
-    readonly ToolStripMenuItem miEnabled;
-    readonly ToolStripMenuItem miPorts;
+    ToolStripMenuItem miEnabled = null!;
+    ToolStripMenuItem miPorts = null!;
     readonly DeviceChangeWindow deviceWindow;
     readonly System.Windows.Forms.Timer debounceTimer;
     readonly System.Windows.Forms.Timer pollTimer;
@@ -36,29 +36,12 @@ internal sealed class TrayApp : ApplicationContext
     {
         ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         settings = AppSettings.Load();
+        L.Set(settings.Lang);
         announcer = new Announcer(settings);
-        speaker = new Speaker(VoiceOf(settings));
+        speaker = new Speaker(VoiceConfig.From(settings));
         monitor = new DeviceMonitor();
 
-        miEnabled = new ToolStripMenuItem("Hlasová hlášení zapnuta", null, (_, _) => ToggleEnabled());
-        miPorts = new ToolStripMenuItem("Porty COM");
-        miPorts.DropDownItems.Add("(načítám…)");
-        miPorts.DropDownOpening += (_, _) => FillPortsMenu();
-
-        var menu = new ContextMenuStrip();
-        var header = new ToolStripMenuItem(AppTitle) { Enabled = false };
-        header.Font = new Font(header.Font, FontStyle.Bold);
-        menu.Items.Add(header);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(miEnabled);
-        menu.Items.Add(miPorts);
-        menu.Items.Add("Oznámit připojené porty COM", null, (_, _) => AnnounceComList());
-        menu.Items.Add("Historie událostí…", null, (_, _) => ShowHistory());
-        menu.Items.Add("Nastavení…", null, (_, _) => ShowSettings());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Ukončit", null, (_, _) => ExitThread());
-
-        tray = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
+        tray = new NotifyIcon { ContextMenuStrip = BuildMenu(), Visible = true };
         tray.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowSettings(); };
 
         deviceWindow = new DeviceChangeWindow();
@@ -87,27 +70,85 @@ internal sealed class TrayApp : ApplicationContext
         }, null, Timeout.Infinite, executeOnlyOnce: true);
 
         ApplySettings(settings, save: false);
-        AddHistory($"Spuštěno, nalezeno {monitor.Current.Count} zařízení, porty: {PortsSummary()}");
+        AddHistory(L.T("Started", monitor.Current.Count, PortsSummary()));
         TraceLog.Write($"Připraveno: {monitor.Current.Count} zařízení, porty {PortsSummary()}");
-        tray.ShowBalloonTip(3000, AppTitle,
-            $"Aplikace běží. Porty COM: {PortsSummary()}. Nastavení: pravé tlačítko na ikoně.", ToolTipIcon.Info);
+        tray.ShowBalloonTip(3000, AppTitle, L.T("Balloon.Running", PortsSummary()), ToolTipIcon.Info);
         if (settings.AnnounceComPortsOnStart)
             AnnounceComList();
+
+        // Once per language: offer to install a voice when none matches the language.
+        if (settings.VoicePromptedFor != settings.Lang)
+            ui.Post(_ => CheckVoice(markPrompted: true), null);
+    }
+
+    ContextMenuStrip BuildMenu()
+    {
+        miEnabled = new ToolStripMenuItem(L.T("Menu.Enabled"), null, (_, _) => ToggleEnabled());
+        miPorts = new ToolStripMenuItem(L.T("Menu.Ports"));
+        miPorts.DropDownItems.Add(L.T("Menu.Loading"));
+        miPorts.DropDownOpening += (_, _) => FillPortsMenu();
+
+        var menu = new ContextMenuStrip();
+        var header = new ToolStripMenuItem(AppTitle) { Enabled = false };
+        header.Font = new Font(header.Font, FontStyle.Bold);
+        menu.Items.Add(header);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(miEnabled);
+        menu.Items.Add(miPorts);
+        menu.Items.Add(L.T("Menu.AnnouncePorts"), null, (_, _) => AnnounceComList());
+        menu.Items.Add(L.T("Menu.History"), null, (_, _) => ShowHistory());
+        menu.Items.Add(L.T("Menu.Settings"), null, (_, _) => ShowSettings());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(L.T("Menu.Exit"), null, (_, _) => ExitThread());
+        return menu;
+    }
+
+    /// <summary>Asks to install a voice when no voice of the selected language is installed.</summary>
+    void CheckVoice(bool markPrompted)
+    {
+        var lang = settings.Lang;
+        if (markPrompted)
+        {
+            var s = settings.Clone();
+            s.VoicePromptedFor = lang;
+            settings = s;
+            announcer.Settings = s;
+            try { s.Save(); } catch (Exception ex) { ErrorLog.Write("Uložení nastavení", ex); }
+        }
+        if (Speaker.HasVoiceFor(lang))
+            return;
+        var fallback = Speaker.ResolveVoice("", lang)?.DisplayName ?? L.T("NoVoiceAtAll");
+        TraceLog.Write($"Chybí hlas pro jazyk {lang}, náhradní {fallback}");
+        if (MessageBox.Show(L.T("VoiceMissing", L.NativeName(lang), fallback), AppTitle,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            OpenSpeechSettings();
+    }
+
+    public static void OpenSpeechSettings()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:speech") { UseShellExecute = true }); }
+        catch (Exception ex) { ErrorLog.Write("ms-settings:speech", ex); }
     }
 
     // ---------- settings ----------
 
-    static VoiceConfig VoiceOf(AppSettings s) => new(s.VoiceId, s.Rate, s.Volume);
-
     void ApplySettings(AppSettings s, bool save)
     {
+        bool languageChanged = settings.Lang != s.Lang;
         settings = s;
+        L.Set(s.Lang);
         announcer.Settings = s;
-        speaker.Configure(VoiceOf(s));
+        speaker.Configure(VoiceConfig.From(s));
+        if (languageChanged)
+        {
+            var old = tray.ContextMenuStrip;
+            tray.ContextMenuStrip = BuildMenu();
+            old?.Dispose();
+        }
         if (save)
         {
             try { s.Save(); }
-            catch (Exception ex) { ErrorLog.Write("Uložení nastavení", ex); MessageBox.Show("Nastavení se nepodařilo uložit:\n" + ex.Message, AppTitle); }
+            catch (Exception ex) { ErrorLog.Write("Uložení nastavení", ex); MessageBox.Show(L.T("SaveFailed") + ex.Message, AppTitle); }
         }
 
         if (s.AnnounceBluetooth) bluetooth.Start(); else bluetooth.Stop();
@@ -139,7 +180,24 @@ internal sealed class TrayApp : ApplicationContext
             return;
         }
         settingsForm = new SettingsForm(settings, speaker);
-        settingsForm.Applied += newSettings => ApplySettings(newSettings, save: true);
+        settingsForm.Applied += newSettings =>
+        {
+            var oldLang = settings.Lang;
+            ApplySettings(newSettings, save: true);
+            if (oldLang != newSettings.Lang)
+            {
+                // Rebuild the dialogs in the new language and check that a voice exists.
+                ui.Post(_ =>
+                {
+                    bool reopen = settingsForm is { IsDisposed: false, Visible: true };
+                    settingsForm?.Close();
+                    historyForm?.Close();
+                    if (reopen)
+                        ShowSettings();
+                    CheckVoice(markPrompted: true);
+                }, null);
+            }
+        };
         settingsForm.FormClosed += (_, _) => settingsForm = null;
         settingsForm.Show();
         settingsForm.Activate();
@@ -255,12 +313,12 @@ internal sealed class TrayApp : ApplicationContext
     {
         var ports = monitor.Current.Values.Where(d => d.ComPort != null)
             .OrderBy(d => d.ComNumber).Select(d => d.ComPort!).ToList();
-        return ports.Count == 0 ? "žádné" : string.Join(", ", ports);
+        return ports.Count == 0 ? L.T("Ports.None") : string.Join(", ", ports);
     }
 
     void UpdateTooltip()
     {
-        var text = $"{AppTitle}{(settings.Enabled ? "" : " (ztlumeno)")}\nCOM: {PortsSummary()}";
+        var text = $"{AppTitle}{(settings.Enabled ? "" : L.T("Muted"))}\nCOM: {PortsSummary()}";
         tray.Text = text.Length > 127 ? text[..124] + "…" : text;
     }
 
@@ -270,7 +328,7 @@ internal sealed class TrayApp : ApplicationContext
         var ports = monitor.Current.Values.Where(d => d.ComPort != null).OrderBy(d => d.ComNumber).ToList();
         if (ports.Count == 0)
         {
-            miPorts.DropDownItems.Add(new ToolStripMenuItem("žádný port COM") { Enabled = false });
+            miPorts.DropDownItems.Add(new ToolStripMenuItem(L.T("Menu.NoPort")) { Enabled = false });
             return;
         }
         foreach (var p in ports)

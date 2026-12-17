@@ -10,7 +10,7 @@ namespace OznameniHW;
 /// </summary>
 internal static class Installer
 {
-    public const string AppTitle = "Oznámení HW-USB-COM";
+    static string AppTitle => L.T("AppTitle");
     public const string MutexName = @"Local\OznameniHW-USB-COM";
     public const string ExitEventName = @"Local\OznameniHW-USB-COM-Exit";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OznameniHW";
@@ -23,6 +23,27 @@ internal static class Installer
 
     static string ShortcutPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppTitle + ".lnk");
+
+    /// <summary>Removes Start menu shortcuts of all languages (the name depends on the language).</summary>
+    static void RemoveOldShortcuts()
+    {
+        var folder = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        var current = L.Current;
+        try
+        {
+            foreach (var code in L.Codes)
+            {
+                L.Set(code);
+                var path = Path.Combine(folder, L.T("AppTitle") + ".lnk");
+                if (File.Exists(path))
+                    File.Delete(path);
+            }
+        }
+        finally
+        {
+            L.Set(current);
+        }
+    }
 
     static string Version =>
         typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
@@ -59,20 +80,21 @@ internal static class Installer
         try
         {
             if (!StopRunningInstance(TimeSpan.FromSeconds(10)))
-                throw new InvalidOperationException("Běžící aplikaci se nepodařilo ukončit. Ukončete ji z menu ikony a zkuste to znovu.");
+                throw new InvalidOperationException(L.T("I.StopFailed"));
 
             Directory.CreateDirectory(InstallDir);
             if (!IsRunningFromInstallDir)
                 CopyWithRetry(Environment.ProcessPath!, InstalledExe);
 
-            CreateShortcut(ShortcutPath, InstalledExe, "Hlasové oznamování připojených zařízení a portů COM");
+            RemoveOldShortcuts();
+            CreateShortcut(ShortcutPath, InstalledExe, L.T("I.ShortcutDescription"));
             Autostart.Set(true, InstalledExe);
 
             using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
                 key.SetValue("DisplayName", AppTitle);
                 key.SetValue("DisplayVersion", Version);
-                key.SetValue("Publisher", "Oznámení HW-USB-COM");
+                key.SetValue("Publisher", "usb-com-announcer");
                 key.SetValue("DisplayIcon", InstalledExe);
                 key.SetValue("InstallLocation", InstallDir);
                 key.SetValue("UninstallString", $"\"{InstalledExe}\" --uninstall");
@@ -85,12 +107,7 @@ internal static class Installer
 
             TraceLog.Write($"Instalováno do {InstallDir}");
             if (!silent)
-                MessageBox.Show(
-                    $"Aplikace je nainstalována do\n{InstallDir}\n\n" +
-                    "• spouští se automaticky po přihlášení do Windows,\n" +
-                    "• zástupce je v nabídce Start,\n" +
-                    "• odinstalace: Nastavení Windows → Aplikace.\n\nAplikace se nyní spustí.",
-                    AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(L.T("I.Done", InstallDir), AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             Process.Start(new ProcessStartInfo(InstalledExe) { UseShellExecute = true, WorkingDirectory = InstallDir });
             return true;
@@ -99,7 +116,7 @@ internal static class Installer
         {
             ErrorLog.Write("Instalace", ex);
             if (!silent)
-                MessageBox.Show("Instalace se nezdařila:\n" + ex.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(L.T("I.Failed") + ex.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
         }
     }
@@ -108,18 +125,17 @@ internal static class Installer
     {
         try
         {
-            if (!silent && MessageBox.Show($"Odinstalovat aplikaci {AppTitle}?", AppTitle,
+            if (!silent && MessageBox.Show(L.T("I.UninstallAsk", AppTitle), AppTitle,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return false;
 
             StopRunningInstance(TimeSpan.FromSeconds(10));
             Autostart.Set(false, InstalledExe);
-            if (File.Exists(ShortcutPath))
-                File.Delete(ShortcutPath);
+            RemoveOldShortcuts();
             Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
 
             bool removeSettings = !silent && Directory.Exists(AppSettings.Folder) && MessageBox.Show(
-                "Smazat i nastavení a záznamy (%APPDATA%\\OznameniHW)?", AppTitle,
+                L.T("I.UninstallSettings"), AppTitle,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
 
             // The running executable cannot delete itself: a detached cmd removes the folder
@@ -137,14 +153,14 @@ internal static class Installer
             }
 
             if (!silent)
-                MessageBox.Show("Aplikace byla odinstalována.", AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(L.T("I.Uninstalled"), AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return true;
         }
         catch (Exception ex)
         {
             ErrorLog.Write("Odinstalace", ex);
             if (!silent)
-                MessageBox.Show("Odinstalace se nezdařila:\n" + ex.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(L.T("I.UninstallFailed") + ex.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
         }
     }
@@ -153,7 +169,7 @@ internal static class Installer
     /// Offered when the program is started from somewhere else than the install folder
     /// (e.g. from the downloaded package). Returns true if the caller should exit.
     /// </summary>
-    public static bool OfferInstall()
+    public static bool OfferInstall(bool askLanguage)
     {
         if (IsRunningFromInstallDir)
             return false;
@@ -161,14 +177,12 @@ internal static class Installer
         if (settings.SkipInstallPrompt)
             return false;
 
-        var text = IsInstalled
-            ? $"Aplikace už je nainstalována v\n{InstallDir}\n\nAktualizovat ji touto verzí ({Version})?\n\n" +
-              "Ano = aktualizovat a spustit\nNe = jen spustit tuto kopii bez instalace"
-            : "Nainstalovat aplikaci do počítače (jen pro tohoto uživatele, bez práv správce)?\n\n" +
-              "Ano = nainstalovat, spouštět po přihlášení a spustit\nNe = jen spustit bez instalace (přenosně)";
+        var text = IsInstalled ? L.T("I.OfferUpdate", InstallDir, Version) : L.T("I.OfferInstall");
         var answer = MessageBox.Show(text, AppTitle, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
         if (answer == DialogResult.Yes)
         {
+            if (askLanguage)
+                LanguageForm.ChooseAndSave();
             Install(silent: false);
             return true;
         }
