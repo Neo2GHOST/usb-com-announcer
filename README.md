@@ -23,26 +23,13 @@ has just appeared or disappeared, without taking your eyes off the board you are
 What the announcement *"Connected FTDI COM31"* sounds like with standard Windows voices
 (press play):
 
-**English – Microsoft Zira**
-
-<!-- In the GitHub editor drag docs/media/connected_ftdi_com31_en_zira.mp4 onto the empty line below -->
-
-
 **English – Microsoft David**
-
 <!-- drag docs/media/connected_ftdi_com31_en_david.mp4 below -->
 https://github.com/user-attachments/assets/6ffa6f72-e470-4b2b-83d5-bda6de333bcd
 
-**English – Microsoft Mark**
-
-<!-- drag docs/media/connected_ftdi_com31_en_mark.mp4 below -->
-
-
 **Czech – Microsoft Jakub** (*"Připojeno FTDI, kom 31"*)
-
 <!-- drag docs/media/connected_ftdi_com31_cs_jakub.mp4 below -->
 https://github.com/user-attachments/assets/202b99d4-e2cb-48cb-b805-61748fc1cda1
-
 
 German and Chinese use the German or Chinese voice installed in Windows in the same way.
 
