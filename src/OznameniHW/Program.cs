@@ -73,6 +73,8 @@ internal static class Program
             {
                 if (a.StartsWith("--vol=", StringComparison.OrdinalIgnoreCase)) s.Volume = int.Parse(a[6..]);
                 else if (a.StartsWith("--lang=", StringComparison.OrdinalIgnoreCase)) { s.Language = a[7..]; s.VoiceId = ""; }
+                else if (a.StartsWith("--voice=", StringComparison.OrdinalIgnoreCase))
+                    s.VoiceId = Speaker.Voices().FirstOrDefault(v => v.DisplayName.Contains(a[8..], StringComparison.OrdinalIgnoreCase))?.Id ?? "";
                 else if (!a.Equals("--silent", StringComparison.OrdinalIgnoreCase)) rest.Add(a);
             }
             L.Set(s.Lang);
