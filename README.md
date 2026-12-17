@@ -84,3 +84,7 @@ OznameniHW.exe --say text               vysloví text
 OznameniHW.exe --wav f.wav [--vol=N] text   uloží syntetizovanou řeč do souboru
 OznameniHW.exe --make-icon app.ico      vygeneruje ikonu aplikace
 ```
+
+## Licence
+
+MIT, viz [LICENSE](LICENSE).

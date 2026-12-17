@@ -13,6 +13,17 @@ internal static class Program
             return RunCommand(args);
 
         ApplicationConfiguration.Initialize();
+
+        // Test aid: a modal dialog before Application.Run, as at the first start (language choice).
+        if (args.Any(a => a.Equals("--test-modal", StringComparison.OrdinalIgnoreCase)))
+        {
+            using var f = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-2000, -2000) };
+            var t = new System.Windows.Forms.Timer { Interval = 300 };
+            t.Tick += (_, _) => { t.Stop(); f.Close(); };
+            f.Shown += (_, _) => t.Start();
+            f.ShowDialog();
+        }
+
         var settings = AppSettings.Load();
         L.Set(settings.Lang);
 

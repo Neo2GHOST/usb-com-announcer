@@ -9,7 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>OznameniHW</AssemblyName>
     <RootNamespace>OznameniHW</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
+    <Copyright>Copyright (c) 2026 Neo2GHOST, MIT License</Copyright>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>Oznámení HW-USB-COM</Product>
     <Description>Hlasové oznamování připojených a odpojených zařízení a portů COM</Description>

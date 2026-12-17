@@ -7,7 +7,9 @@ internal sealed class TrayApp : ApplicationContext
     const int DebounceMs = 700;
     const int HistoryLimit = 500;
 
-    readonly SynchronizationContext ui;
+    /// <summary>Hidden control created on the UI thread; all cross-thread work is marshalled through it.
+    /// (SynchronizationContext.Current is not reliable after modal dialogs shown before Application.Run.)</summary>
+    readonly Control invoker;
     readonly NotifyIcon tray;
     readonly Icon iconActive = Icons.Create(true);
     readonly Icon iconMuted = Icons.Create(false);
@@ -34,7 +36,9 @@ internal sealed class TrayApp : ApplicationContext
 
     public TrayApp()
     {
-        ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        invoker = new Control();
+        invoker.CreateControl();
+        _ = invoker.Handle;
         settings = AppSettings.Load();
         L.Set(settings.Lang);
         announcer = new Announcer(settings);
@@ -66,7 +70,7 @@ internal sealed class TrayApp : ApplicationContext
         exitWait = ThreadPool.RegisterWaitForSingleObject(exitEvent, (_, _) =>
         {
             TraceLog.Write("Požadavek na ukončení (instalace)");
-            ui.Post(_ => ExitThread(), null);
+            Ui(ExitThread);
         }, null, Timeout.Infinite, executeOnlyOnce: true);
 
         ApplySettings(settings, save: false);
@@ -78,7 +82,7 @@ internal sealed class TrayApp : ApplicationContext
 
         // Once per language: offer to install a voice when none matches the language.
         if (settings.VoicePromptedFor != settings.Lang)
-            ui.Post(_ => CheckVoice(markPrompted: true), null);
+            Ui(() => CheckVoice(markPrompted: true));
     }
 
     ContextMenuStrip BuildMenu()
@@ -187,7 +191,7 @@ internal sealed class TrayApp : ApplicationContext
             if (oldLang != newSettings.Lang)
             {
                 // Rebuild the dialogs in the new language and check that a voice exists.
-                ui.Post(_ =>
+                Ui(() =>
                 {
                     bool reopen = settingsForm is { IsDisposed: false, Visible: true };
                     settingsForm?.Close();
@@ -195,7 +199,7 @@ internal sealed class TrayApp : ApplicationContext
                     if (reopen)
                         ShowSettings();
                     CheckVoice(markPrompted: true);
-                }, null);
+                });
             }
         };
         settingsForm.FormClosed += (_, _) => settingsForm = null;
@@ -214,6 +218,25 @@ internal sealed class TrayApp : ApplicationContext
         historyForm.FormClosed += (_, _) => historyForm = null;
         historyForm.Show();
         historyForm.Activate();
+    }
+
+    /// <summary>Runs the action on the UI thread (asynchronously, also when called from it).</summary>
+    void Ui(Action action)
+    {
+        if (invoker.IsDisposed)
+            return;
+        try
+        {
+            invoker.BeginInvoke(() =>
+            {
+                try { action(); }
+                catch (Exception ex) { ErrorLog.Write("UI akce", ex); }
+            });
+        }
+        catch (InvalidOperationException)
+        {
+            // handle destroyed during shutdown
+        }
     }
 
     // ---------- device changes ----------
@@ -236,7 +259,7 @@ internal sealed class TrayApp : ApplicationContext
             {
                 ErrorLog.Write("Prohledání zařízení", ex);
             }
-            ui.Post(_ =>
+            Ui(() =>
             {
                 Interlocked.Exchange(ref scanning, 0);
                 if (changes is { IsEmpty: false })
@@ -252,7 +275,7 @@ internal sealed class TrayApp : ApplicationContext
                     rescanPending = false;
                     RequestRescan();
                 }
-            }, null);
+            });
         });
     }
 
@@ -270,7 +293,7 @@ internal sealed class TrayApp : ApplicationContext
         var name = announcer.AliasForName(change.Name, mac) ?? change.Name;
         var a = announcer.BuildBluetooth(name, change.Connected, change.IsLe, ports);
         if (a != null)
-            ui.Post(_ => Announce(a), null);
+            Ui(() => Announce(a));
     }
 
     void AnnounceComList() => Announce(announcer.BuildComList(monitor.Current), force: true);
@@ -355,6 +378,7 @@ internal sealed class TrayApp : ApplicationContext
         settingsForm?.Close();
         historyForm?.Close();
         tray.Dispose();
+        invoker.Dispose();
         base.ExitThreadCore();
     }
 }
